@@ -1,0 +1,374 @@
+version: 2
+
+models:
+  # ---------------------------------------------------------------- FACTS ----
+  - name: fct_orders
+    description: >
+      {{ doc('fct_orders') }}
+    data_tests:
+      - row_count_matches:
+          arguments:
+            compare_model: ref('stg_olist__orders')
+    columns:
+      - name: order_id
+        description: Primary key.
+        data_tests: [unique, not_null]
+      - name: customer_id
+        description: Per-order customer key (degenerate; use customer_unique_id for people).
+        data_tests: [not_null]
+      - name: customer_unique_id
+        description: The person who placed the order. Foreign key to dim_customers.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customers')
+                field: customer_unique_id
+      - name: primary_seller_id
+        description: Seller of the first item in the order. Foreign key to dim_sellers. NULL for orders without items.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_sellers')
+                field: seller_id
+      - name: customer_zip_code_prefix
+        description: Ship-to zip prefix for this order.
+      - name: customer_city
+        description: Ship-to city for this order.
+      - name: customer_state
+        description: Ship-to state for this order.
+        data_tests: [not_null]
+      - name: order_date
+        description: Purchase date. Foreign key to dim_date.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_day
+      - name: order_month
+        description: First day of the purchase month.
+        data_tests: [not_null]
+      - name: order_status
+        description: Lifecycle status.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [delivered, shipped, canceled, unavailable, invoiced, processing, created, approved]
+      - name: is_valid_order
+        description: "{{ doc('valid_order') }}"
+        data_tests: [not_null]
+      - name: is_delivered
+        description: Status is delivered AND a delivery timestamp exists.
+        data_tests: [not_null]
+      - name: is_canceled
+        description: Status is canceled.
+      - name: customer_order_number
+        description: 1 for the person's first valid order, 2 for the second, and so on. NULL for invalid orders.
+      - name: is_first_order
+        description: True for the person's first valid order.
+      - name: is_repeat_order
+        description: True for the person's second or later valid order.
+      - name: customer_cohort_month
+        description: Month of the person's first valid order.
+      - name: item_count
+        description: Number of order lines (units).
+        data_tests: [not_null, non_negative]
+      - name: seller_count
+        description: Distinct sellers in the order.
+      - name: items_subtotal
+        description: Sum of item prices, BRL, excluding freight.
+        data_tests: [not_null, non_negative]
+      - name: freight_total
+        description: Sum of freight, BRL.
+        data_tests: [not_null, non_negative]
+      - name: order_gross_value
+        description: items_subtotal + freight_total, regardless of status.
+      - name: payment_total
+        description: Sum of all payments recorded for the order, BRL.
+        data_tests: [not_null, non_negative]
+      - name: payment_count
+        description: Number of payment records.
+      - name: primary_payment_type
+        description: Payment method covering the largest share of the order.
+      - name: max_installments
+        description: Most installments used by any payment on the order.
+      - name: paid_credit_card
+        description: Amount paid by credit card, BRL.
+      - name: paid_boleto
+        description: Amount paid by boleto (Brazilian bank slip), BRL.
+      - name: paid_voucher
+        description: Amount paid with vouchers, BRL.
+      - name: paid_debit_card
+        description: Amount paid by debit card, BRL.
+      - name: paid_other
+        description: Amount paid with undefined methods, BRL.
+      - name: purchased_at
+        description: Purchase timestamp.
+      - name: approved_at
+        description: Payment approval timestamp.
+      - name: delivered_to_carrier_at
+        description: Handover to carrier.
+      - name: delivered_to_customer_at
+        description: Delivery to customer.
+      - name: estimated_delivery_date
+        description: Promised delivery date shown at checkout.
+      - name: review_score
+        description: Latest review score for the order (1-5).
+        data_tests:
+          - value_between:
+              arguments:
+                min_value: 1
+                max_value: 5
+      - name: review_has_comment
+        description: The latest review includes a written comment.
+      - name: gmv
+        description: "{{ doc('gmv') }}"
+        data_tests: [not_null, non_negative]
+      - name: net_revenue
+        description: "{{ doc('net_revenue') }}"
+        data_tests: [not_null, non_negative]
+      - name: has_payment_mismatch
+        description: Payments differ from items + freight by more than the tolerance in dbt_project.yml.
+      - name: delivery_lead_time_days
+        description: "{{ doc('delivery_lead_time') }}"
+        data_tests: [non_negative]
+      - name: approval_time_days
+        description: Purchase to payment approval, days.
+      - name: seller_handling_days
+        description: Approval to carrier handover, days (only when the timestamps are in order).
+      - name: carrier_transit_days
+        description: Carrier handover to customer delivery, days.
+      - name: promised_lead_time_days
+        description: Days between purchase date and the promised delivery date.
+      - name: is_on_time
+        description: "{{ doc('on_time') }}"
+      - name: days_late
+        description: Whole days delivered after the promised date (0 when on time).
+        data_tests: [non_negative]
+      - name: freight_share_of_order
+        description: freight_total / order_gross_value.
+        data_tests:
+          - value_between:
+              arguments:
+                min_value: 0
+                max_value: 1
+      - name: is_in_reporting_window
+        description: "{{ doc('reporting_window') }}"
+
+  - name: fct_order_items
+    description: One row per order line, with seller-to-customer distance. Grain for product, category and seller analysis.
+    data_tests:
+      - unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [order_id, order_item_number]
+    columns:
+      - name: order_item_id
+        description: Primary key (order_id-item_number).
+        data_tests: [unique, not_null]
+      - name: order_id
+        description: Foreign key to fct_orders.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('fct_orders')
+                field: order_id
+      - name: product_id
+        description: Foreign key to dim_products.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_products')
+                field: product_id
+      - name: seller_id
+        description: Foreign key to dim_sellers.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_sellers')
+                field: seller_id
+      - name: item_price
+        description: Item price, BRL.
+        data_tests: [not_null, non_negative]
+      - name: freight_value
+        description: Freight for this item, BRL.
+        data_tests: [not_null, non_negative]
+      - name: freight_to_price_ratio
+        description: freight_value / item_price. High values signal shipping cost hurting conversion.
+      - name: shipping_distance_km
+        description: Straight-line (haversine) distance between seller and ship-to zip centroids. NULL when either zip has no geocode.
+        data_tests:
+          - value_between:
+              arguments:
+                min_value: 0
+                max_value: 5000
+      - name: is_same_state_shipment
+        description: Seller and customer are in the same state.
+
+  - name: fct_payments
+    description: One row per payment instrument on an order.
+    columns:
+      - name: payment_id
+        description: Primary key.
+        data_tests: [unique, not_null]
+      - name: order_id
+        description: Foreign key to fct_orders.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('fct_orders')
+                field: order_id
+      - name: payment_type
+        description: Payment method.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [credit_card, boleto, voucher, debit_card, not_defined]
+      - name: payment_installments
+        description: Number of installments.
+      - name: payment_value
+        description: Amount, BRL.
+        data_tests: [non_negative]
+      - name: installment_value
+        description: payment_value / payment_installments.
+
+  - name: fct_deliveries
+    description: >
+      One row per delivered order with shipping lane, distance band, the
+      lead-time breakdown (approval, seller handling, carrier transit) and
+      the review. Feeds the delivery-performance page.
+    columns:
+      - name: order_id
+        description: Primary key; foreign key to fct_orders.
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('fct_orders')
+                field: order_id
+      - name: shipping_lane
+        description: "'<seller state> > <customer state>' for the order's primary seller."
+      - name: distance_band
+        description: Bucketed seller-to-customer distance.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['0-100 km', '100-500 km', '500-1,000 km', '1,000-2,000 km', '2,000+ km', 'unknown']
+      - name: lateness_bucket
+        description: on time / late 1-3 / late 4-7 / late 8+ days.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['on time', 'late 1-3 days', 'late 4-7 days', 'late 8+ days']
+      - name: delivery_lead_time_days
+        description: "{{ doc('delivery_lead_time') }}"
+        data_tests: [not_null, non_negative]
+      - name: is_on_time
+        description: "{{ doc('on_time') }}"
+        data_tests: [not_null]
+      - name: is_negative_review
+        description: Review score of 1 or 2.
+
+  # ----------------------------------------------------------- DIMENSIONS ----
+  - name: dim_customers
+    description: >
+      One row per person (customer_unique_id) with latest location, cohort and
+      lifetime value. Grain is the person, NOT Olist's per-order customer_id.
+    columns:
+      - name: customer_unique_id
+        description: Primary key.
+        data_tests: [unique, not_null]
+      - name: customer_state
+        description: State of the most recent order's address.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('brazil_states')
+                field: state_code
+      - name: customer_region
+        description: IBGE macro-region.
+      - name: cohort_month
+        description: Month of first valid order (NULL if the person never had a valid order).
+      - name: lifetime_orders
+        description: Count of valid orders.
+        data_tests: [not_null, non_negative]
+      - name: lifetime_gmv
+        description: GMV across all valid orders, BRL.
+        data_tests: [non_negative]
+      - name: lifetime_net_revenue
+        description: Net revenue across all delivered orders, BRL.
+      - name: avg_order_value
+        description: lifetime_gmv / lifetime_orders.
+      - name: is_repeat_customer
+        description: "{{ doc('repeat_customer') }}"
+        data_tests: [not_null]
+      - name: customer_lifespan_days
+        description: Days between first and last valid order (repeat customers only).
+      - name: customer_segment
+        description: one-time, repeat (2), loyal (3+), or no valid orders.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['one-time', 'repeat (2)', 'loyal (3+)', 'no valid orders']
+
+  - name: dim_sellers
+    description: One row per seller with location, lifetime sales, review and on-time performance, and a revenue tier.
+    columns:
+      - name: seller_id
+        description: Primary key.
+        data_tests: [unique, not_null]
+      - name: lifetime_item_revenue
+        description: Sum of item prices on valid orders, BRL.
+        data_tests: [non_negative]
+      - name: on_time_delivery_rate
+        description: Share of the seller's delivered items that arrived on time.
+        data_tests:
+          - value_between:
+              arguments:
+                min_value: 0
+                max_value: 1
+      - name: seller_tier
+        description: Revenue tier A (50k+ BRL) to E (no sales).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['A: 50k+ BRL', 'B: 10k-50k BRL', 'C: 1k-10k BRL', 'D: under 1k BRL', 'E: no sales']
+
+  - name: dim_products
+    description: One row per product with English category and shipping size.
+    columns:
+      - name: product_id
+        description: Primary key.
+        data_tests: [unique, not_null]
+      - name: product_category
+        description: English category name.
+        data_tests: [not_null]
+      - name: weight_band
+        description: Shipping weight band.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['light (<0.5kg)', 'medium (0.5-2kg)', 'heavy (2-10kg)', 'bulky (10kg+)', 'unknown']
+
+  - name: dim_date
+    description: Calendar dimension, one row per day from 2016-09-01 to 2018-12-31.
+    columns:
+      - name: date_day
+        description: Primary key.
+        data_tests: [unique, not_null]
+      - name: month_start_date
+        description: First day of the month (join key for monthly marts).
+      - name: iso_day_of_week
+        description: 1 = Monday ... 7 = Sunday.
+        data_tests:
+          - value_between:
+              arguments:
+                min_value: 1
+                max_value: 7
+      - name: is_in_reporting_window
+        description: "{{ doc('reporting_window') }}"

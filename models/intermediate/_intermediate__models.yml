@@ -1,0 +1,15 @@
+version: 2
+
+# Intermediate models are ephemeral: they compile into the marts as CTEs and
+# never appear as tables. They exist to keep each mart readable and to give
+# each piece of business logic exactly one home.
+
+models:
+  - name: int_order_items_aggregated
+    description: Order lines rolled up to one row per order (item count, sellers, subtotal, freight).
+  - name: int_order_payments_pivoted
+    description: Payments rolled up to one row per order, with amount paid per payment method.
+  - name: int_order_reviews_latest
+    description: The latest review per order (orders can be reviewed more than once).
+  - name: int_customer_order_sequence
+    description: Each person's valid orders numbered in purchase order; basis for repeat and cohort metrics.

@@ -1,0 +1,26 @@
+version: 2
+
+exposures:
+  - name: olist_executive_dashboard
+    label: Olist Executive Dashboard (Power BI / Looker Studio)
+    type: dashboard
+    maturity: high
+    url: https://example.com/replace-with-your-dashboard-link
+    description: >
+      Three-page dashboard: Revenue, Retention, Delivery performance.
+      Blueprint, DAX measures and Looker Studio calculated fields are in
+      bi/dashboard_blueprint.md.
+    depends_on:
+      - ref('rpt_revenue_monthly')
+      - ref('rpt_cohort_retention')
+      - ref('rpt_delivery_performance_monthly')
+      - ref('fct_orders')
+      - ref('fct_deliveries')
+      - ref('fct_order_items')
+      - ref('dim_customers')
+      - ref('dim_sellers')
+      - ref('dim_products')
+      - ref('dim_date')
+    owner:
+      name: Analytics Engineering
+      email: analytics@example.com

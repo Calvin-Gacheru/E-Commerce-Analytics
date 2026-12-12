@@ -1,0 +1,29 @@
+# dbt looks for this file in the project folder when you pass --profiles-dir .
+# (the setup script and notebook do this for you).
+
+olist_analytics:
+  target: dev
+  outputs:
+
+    # Local, zero-cost, fully reproducible. Default.
+    dev:
+      type: duckdb
+      path: "{{ env_var('DUCKDB_PATH', 'warehouse/olist.duckdb') }}"
+      schema: main
+      threads: 4
+
+    # Production-style target on Google BigQuery.
+    # 1. pip install dbt-bigquery
+    # 2. gcloud auth application-default login
+    # 3. export GCP_PROJECT=your-project-id
+    # 4. Load the raw CSVs into dataset `raw` (see docs/bigquery.md)
+    # 5. dbt build --target bigquery --profiles-dir .
+    bigquery:
+      type: bigquery
+      method: oauth
+      project: "{{ env_var('GCP_PROJECT', 'your-gcp-project') }}"
+      dataset: olist_analytics
+      location: "{{ env_var('BQ_LOCATION', 'US') }}"
+      threads: 8
+      job_execution_timeout_seconds: 600
+      priority: interactive

@@ -1,0 +1,35 @@
+version: 2
+
+seeds:
+  - name: brazil_states
+    description: >
+      Reference list of Brazil's 27 federative units (26 states plus the
+      Federal District) with their IBGE macro-region. Used to roll customer
+      and seller locations up to region level in dashboards.
+    columns:
+      - name: state_code
+        description: Two-letter state abbreviation, as used in Olist addresses.
+        data_tests: [unique, not_null]
+      - name: state_name
+        description: Full state name.
+        data_tests: [not_null]
+      - name: region
+        description: IBGE macro-region (North, Northeast, Central-West, Southeast, South).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["North", "Northeast", "Central-West", "Southeast", "South"]
+
+  - name: category_translation_overrides
+    description: >
+      English names for the two product categories missing from Olist's own
+      translation file. Kept as a seed so the fix is versioned and reviewable
+      instead of hard-coded in SQL.
+    columns:
+      - name: product_category_name
+        description: Portuguese category name as it appears in the products table.
+        data_tests: [unique, not_null]
+      - name: product_category_name_english
+        description: English translation.
+        data_tests: [not_null]

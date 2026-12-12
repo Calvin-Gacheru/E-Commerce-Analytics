@@ -1,0 +1,12 @@
+# data and build outputs (rebuild with ./setup.sh)
+data/raw/*.csv
+data/exports/
+warehouse/
+target/
+dbt_packages/
+logs/
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+*.duckdb.wal
+.user.yml

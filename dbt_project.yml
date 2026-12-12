@@ -1,0 +1,70 @@
+name: olist_analytics
+version: "1.0.0"
+config-version: 2
+
+profile: olist_analytics
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+analysis-paths: ["analyses"]
+snapshot-paths: ["snapshots"]
+
+target-path: "target"
+clean-targets: ["target", "dbt_packages", "logs"]
+
+# ---------------------------------------------------------------------------
+# Project-wide variables: one place to change business rules.
+# ---------------------------------------------------------------------------
+vars:
+  # Orders in these statuses never became a sale. They are excluded from GMV,
+  # AOV, retention and every "valid order" metric.
+  invalid_order_statuses: ["canceled", "unavailable"]
+
+  # Olist's data is thin at both ends (Sep-Dec 2016 has ~330 orders, and
+  # Sep-Oct 2018 has 20). BI marts flag rows inside this window so trend
+  # charts are not distorted by partial months.
+  reporting_window_start: "2017-01-01"
+  reporting_window_end: "2018-08-31"
+
+  # A payment total may differ from items + freight by rounding or interest.
+  # Differences above this (BRL) count as a reconciliation break.
+  payment_reconciliation_tolerance_brl: 1.0
+
+models:
+  olist_analytics:
+    +persist_docs:
+      relation: true
+      columns: true
+    staging:
+      +materialized: view
+      +schema: staging
+      +tags: ["staging"]
+    intermediate:
+      +materialized: ephemeral
+      +tags: ["intermediate"]
+    marts:
+      +materialized: table
+      +tags: ["marts"]
+      core:
+        +schema: core
+      reporting:
+        +schema: reporting
+
+seeds:
+  olist_analytics:
+    +schema: seeds
+    brazil_states:
+      +column_types:
+        state_code: string
+        state_name: string
+        region: string
+    category_translation_overrides:
+      +column_types:
+        product_category_name: string
+        product_category_name_english: string
+
+data_tests:
+  olist_analytics:
+    +store_failures: false

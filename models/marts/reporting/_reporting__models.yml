@@ -1,0 +1,96 @@
+version: 2
+
+models:
+  - name: rpt_revenue_monthly
+    description: >
+      Monthly revenue KPIs for the BI Revenue page: GMV, net revenue, AOV,
+      payment mix, cancellations, new vs repeat orders, MoM growth.
+      Sums and counts are stored so BI tools can re-aggregate correctly.
+    columns:
+      - name: order_month
+        description: Primary key; first day of the month.
+        data_tests: [unique, not_null]
+      - name: gmv
+        description: "{{ doc('gmv') }}"
+        data_tests: [not_null, non_negative]
+      - name: net_revenue
+        description: "{{ doc('net_revenue') }}"
+        data_tests: [not_null, non_negative]
+      - name: avg_order_value
+        description: "{{ doc('aov') }}"
+      - name: valid_orders
+        description: Orders not canceled/unavailable.
+      - name: active_customers
+        description: Distinct people with at least one valid order in the month.
+      - name: new_customer_orders
+        description: Valid orders that were the person's first.
+      - name: repeat_customer_orders
+        description: Valid orders from people who had ordered before.
+      - name: cancellation_rate
+        description: canceled_orders / orders_placed.
+        data_tests:
+          - value_between:
+              arguments:
+                min_value: 0
+                max_value: 1
+      - name: gmv_mom_growth
+        description: GMV / previous month GMV - 1.
+      - name: is_in_reporting_window
+        description: "{{ doc('reporting_window') }}"
+
+  - name: rpt_cohort_retention
+    description: >
+      Cohort retention matrix in long format: one row per (cohort_month,
+      months_since_first_order). Pivot in BI to get the classic triangle.
+    data_tests:
+      - unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [cohort_month, months_since_first_order]
+    columns:
+      - name: cohort_month
+        description: Month of first valid order.
+        data_tests: [not_null]
+      - name: months_since_first_order
+        description: 0 = acquisition month, 1 = the following month, etc.
+        data_tests: [not_null, non_negative]
+      - name: cohort_size
+        description: People acquired in the cohort month.
+      - name: retained_customers
+        description: People from the cohort who ordered in this month offset.
+      - name: retention_rate
+        description: "{{ doc('cohort_retention') }}"
+        data_tests:
+          - not_null
+          - value_between:
+              arguments:
+                min_value: 0
+                max_value: 1
+
+  - name: rpt_delivery_performance_monthly
+    description: >
+      Delivered orders by (order month, customer state) with on-time, lead
+      time, lateness and review numerators/denominators.
+    data_tests:
+      - unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [order_month, customer_state]
+    columns:
+      - name: order_month
+        description: Month the order was placed.
+        data_tests: [not_null]
+      - name: customer_state
+        description: Ship-to state.
+        data_tests: [not_null]
+      - name: delivered_orders
+        description: Count of delivered orders (denominator for rates).
+      - name: on_time_orders
+        description: Delivered on or before the promised date.
+      - name: sum_lead_time_days
+        description: Sum of lead times; divide by delivered_orders for the average.
+      - name: on_time_rate
+        description: "{{ doc('on_time') }} Correct at this grain only; re-derive from sums when rolling up."
+        data_tests:
+          - value_between:
+              arguments:
+                min_value: 0
+                max_value: 1
