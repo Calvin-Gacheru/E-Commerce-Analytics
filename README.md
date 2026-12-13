@@ -100,7 +100,7 @@ A full build takes about 15 seconds on a laptop.
 ## Project structure
 
 ```
-olist_analytics/
+E-Commerce-Analytics/
 ├── README.md
 ├── setup.sh                         # one-command setup + full pipeline
 ├── requirements.txt
